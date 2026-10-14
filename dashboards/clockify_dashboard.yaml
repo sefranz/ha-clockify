@@ -7,12 +7,12 @@ views:
       - type: entities
         title: Now Tracking
         entities:
-          - entity: sensor.tracking_status
-          - entity: sensor.tracking_project
-          - entity: sensor.tracking_client
-          - entity: sensor.tracking_task
-          - entity: sensor.tracking_description
-          - entity: sensor.tracking_start_time
+          - entity: sensor.clockify_tracking_status
+          - entity: sensor.clockify_tracking_project
+          - entity: sensor.clockify_tracking_client
+          - entity: sensor.clockify_tracking_task
+          - entity: sensor.clockify_tracking_description
+          - entity: sensor.clockify_tracking_start_time
 
       - type: horizontal-stack
         cards:
@@ -41,57 +41,57 @@ views:
       - type: entities
         title: Controls
         entities:
-          - entity: select.project
-          - entity: select.work_project
-          - entity: select.personal_project
-          - entity: select.task
-          - entity: select.work_client
-          - entity: select.personal_client
-          - entity: select.recent_entry
+          - entity: select.clockify_project
+          - entity: select.clockify_work_project
+          - entity: select.clockify_personal_project
+          - entity: select.clockify_task
+          - entity: select.clockify_work_client
+          - entity: select.clockify_personal_client
+          - entity: select.clockify_recent_entry
 
       - type: entities
         title: Today
         entities:
-          - entity: sensor.today_duration
+          - entity: sensor.clockify_today_duration
             name: Total
-          - entity: sensor.today_work_project_duration
+          - entity: sensor.clockify_today_work_client_duration
             name: Work
-          - entity: sensor.today_personal_project_duration
+          - entity: sensor.clockify_today_personal_client_duration
             name: Personal
 
       - type: entities
         title: This Week
         entities:
-          - entity: sensor.week_duration
+          - entity: sensor.clockify_week_duration
             name: Total
-          - entity: sensor.week_work_project_duration
+          - entity: sensor.clockify_week_work_client_duration
             name: Work
-          - entity: sensor.week_personal_project_duration
+          - entity: sensor.clockify_week_personal_client_duration
             name: Personal
 
       - type: entities
-        title: By Client
+        title: By Project
         entities:
-          - entity: sensor.today_work_client_duration
+          - entity: sensor.clockify_today_work_project_duration
             name: Work (Today)
-          - entity: sensor.today_personal_client_duration
+          - entity: sensor.clockify_today_personal_project_duration
             name: Personal (Today)
-          - entity: sensor.week_work_client_duration
+          - entity: sensor.clockify_week_work_project_duration
             name: Work (Week)
-          - entity: sensor.week_personal_client_duration
+          - entity: sensor.clockify_week_personal_project_duration
             name: Personal (Week)
 
       - type: entities
         title: Yesterday
         entities:
-          - entity: sensor.yesterday_duration
+          - entity: sensor.clockify_yesterday_duration
             name: Total
-          - entity: sensor.yesterday_work_project_duration
+          - entity: sensor.clockify_yesterday_work_client_duration
             name: Work
-          - entity: sensor.yesterday_personal_project_duration
+          - entity: sensor.clockify_yesterday_personal_client_duration
             name: Personal
 
       - type: entities
         title: History
         entities:
-          - entity: sensor.recent_entries
+          - entity: sensor.clockify_recent_entries

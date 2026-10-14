@@ -49,28 +49,28 @@ All data comes from one `DataUpdateCoordinator` that polls Clockify every 60 sec
 
 | Entity | Sets |
 |--------|------|
-| `select.project` | `project_id` fallback for `start_tracking`, and scopes `select.task`'s options |
-| `select.work_project` / `select.personal_project` | the project used by "Work" / "Personal" layer sensors |
-| `select.task` | `task_id` fallback for `start_tracking` |
-| `select.work_client` / `select.personal_client` | the client used by "Work Client" / "Personal Client" sensors |
-| `select.recent_entry` | `entry_index` fallback for `resume_entry` |
+| `select.clockify_project` | `project_id` fallback for `start_tracking`, and scopes `select.clockify_task`'s options |
+| `select.clockify_work_project` / `select.clockify_personal_project` | the project used by "Work" / "Personal" layer sensors |
+| `select.clockify_task` | `task_id` fallback for `start_tracking` |
+| `select.clockify_work_client` / `select.clockify_personal_client` | the client used by "Work Client" / "Personal Client" sensors |
+| `select.clockify_recent_entry` | `entry_index` fallback for `resume_entry` |
 
 ### Tracking sensors (current running entry)
 
 | Entity | Reports |
 |--------|---------|
-| `sensor.tracking_status` | `tracking` or `idle` |
-| `sensor.tracking_project` | Project name of the running entry |
-| `sensor.tracking_client` | Client name of the running entry's project |
-| `sensor.tracking_task` | Task name of the running entry |
-| `sensor.tracking_description` | Description of the running entry |
-| `sensor.tracking_start_time` | Start timestamp of the running entry |
+| `sensor.clockify_tracking_status` | `tracking` or `idle` |
+| `sensor.clockify_tracking_project` | Project name of the running entry |
+| `sensor.clockify_tracking_client` | Client name of the running entry's project |
+| `sensor.clockify_tracking_task` | Task name of the running entry |
+| `sensor.clockify_tracking_description` | Description of the running entry |
+| `sensor.clockify_tracking_start_time` | Start timestamp of the running entry |
 
 ### Recent entries
 
 | Entity | Reports |
 |--------|---------|
-| `sensor.recent_entries` | Count of your last 10 entries; full list (description, project, task, duration, billable, tags) in attributes |
+| `sensor.clockify_recent_entries` | Count of your last 10 entries; full list (description, project, task, duration, billable, tags) in attributes |
 
 ### Today / Yesterday / Week statistics
 
@@ -78,12 +78,12 @@ Each period has the same 4-layer × 2-measure grid: entry count (+ list) and dur
 
 | Layer | Entries sensor | Duration sensor |
 |-------|-----------------|------------------|
-| Overall | `sensor.today_entries` | `sensor.today_duration` |
-| Work project | `sensor.today_work_project_entries` | `sensor.today_work_project_duration` |
-| Personal project | `sensor.today_personal_project_entries` | `sensor.today_personal_project_duration` |
-| Project (general select) | `sensor.today_project_entries` | `sensor.today_project_duration` |
+| Overall | `sensor.clockify_today_entries` | `sensor.clockify_today_duration` |
+| Work project | `sensor.clockify_today_work_project_entries` | `sensor.clockify_today_work_project_duration` |
+| Personal project | `sensor.clockify_today_personal_project_entries` | `sensor.clockify_today_personal_project_duration` |
+| Project (general select) | `sensor.clockify_today_project_entries` | `sensor.clockify_today_project_duration` |
 
-Same pattern with `yesterday_*` and `week_*` in place of `today_*` (24 sensors total across the three periods).
+Same pattern with `sensor.clockify_yesterday_*` and `sensor.clockify_week_*` in place of `sensor.clockify_today_*` (24 sensors total across the three periods).
 
 ### Client-level statistics
 
@@ -91,10 +91,10 @@ Client sensors aggregate across **every project belonging to that client**, not 
 
 | Layer | Entries sensor | Duration sensor |
 |-------|-----------------|------------------|
-| Work client | `sensor.today_work_client_entries` | `sensor.today_work_client_duration` |
-| Personal client | `sensor.today_personal_client_entries` | `sensor.today_personal_client_duration` |
+| Work client | `sensor.clockify_today_work_client_entries` | `sensor.clockify_today_work_client_duration` |
+| Personal client | `sensor.clockify_today_personal_client_entries` | `sensor.clockify_today_personal_client_duration` |
 
-Same pattern with `yesterday_*_client_*` and `week_*_client_*` (12 sensors total across the three periods).
+Same pattern with `sensor.clockify_yesterday_*_client_*` and `sensor.clockify_week_*_client_*` (12 sensors total across the three periods).
 
 All sensors include additional attributes with raw entry data (project/client/task names and IDs, billable status, tag IDs, per-entry lists, etc.).
 
@@ -106,8 +106,8 @@ Start a new time entry.
 
 | Parameter | Required | Description |
 |-----------|----------|-------------|
-| `project_id` | No | Clockify project ID. Falls back to `select.project` if omitted |
-| `task_id` | No | Clockify task ID. Falls back to `select.task` if omitted |
+| `project_id` | No | Clockify project ID. Falls back to `select.clockify_project` if omitted |
+| `task_id` | No | Clockify task ID. Falls back to `select.clockify_task` if omitted |
 | `description` | No | Entry description |
 | `billable` | No | Whether the entry is billable (default: `false`) |
 
@@ -121,7 +121,7 @@ Resume a recent time entry (creates a new entry with the same project, task, des
 
 | Parameter | Required | Description |
 |-----------|----------|-------------|
-| `entry_index` | No | Index of the recent entry to resume (1 = most recent, up to 10). Falls back to `select.recent_entry` if omitted |
+| `entry_index` | No | Index of the recent entry to resume (1 = most recent, up to 10). Falls back to `select.clockify_recent_entry` if omitted |
 
 ## Dashboard
 
