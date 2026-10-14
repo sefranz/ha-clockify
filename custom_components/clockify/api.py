@@ -5,6 +5,21 @@ import aiohttp
 from .const import API_BASE_URL, RECENT_ENTRIES_LIMIT
 
 
+class ClockifyRateLimitError(aiohttp.ClientError):
+    """Raised when Clockify answers 429 Too Many Requests."""
+
+    def __init__(self, retry_after: float | None = None) -> None:
+        super().__init__("Clockify API rate limit exceeded")
+        self.retry_after = retry_after
+
+
+def _parse_retry_after(value: str | None) -> float | None:
+    try:
+        return max(float(value), 0) if value else None
+    except ValueError:
+        return None
+
+
 class ClockifyApiClient:
     def __init__(self, session: aiohttp.ClientSession, api_key: str) -> None:
         self._session = session
@@ -15,6 +30,10 @@ class ClockifyApiClient:
         async with self._session.request(
             method, url, headers=self._headers, **kwargs
         ) as resp:
+            if resp.status == 429:
+                raise ClockifyRateLimitError(
+                    _parse_retry_after(resp.headers.get("Retry-After"))
+                )
             resp.raise_for_status()
             if resp.status == 204:
                 return None
@@ -101,6 +120,20 @@ class ClockifyApiClient:
             f"/workspaces/{workspace_id}/user/{user_id}/time-entries",
             params={
                 "start": week_start.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "page-size": "500",
+                "hydrated": "true",
+            },
+        )
+
+    async def get_entries_since(
+        self, workspace_id: str, user_id: str, start: datetime
+    ) -> list[dict]:
+        """All entries (including a running one) started at or after `start`."""
+        return await self._request(
+            "GET",
+            f"/workspaces/{workspace_id}/user/{user_id}/time-entries",
+            params={
+                "start": start.strftime("%Y-%m-%dT%H:%M:%SZ"),
                 "page-size": "500",
                 "hydrated": "true",
             },

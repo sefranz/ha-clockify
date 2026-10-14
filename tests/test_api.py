@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from custom_components.clockify.api import ClockifyApiClient
+from custom_components.clockify.api import ClockifyApiClient, ClockifyRateLimitError
 
 
 @pytest.fixture
@@ -18,9 +18,10 @@ def client(mock_session):
     return ClockifyApiClient(mock_session, "test-api-key")
 
 
-def _mock_response(data, status=200):
+def _mock_response(data, status=200, headers=None):
     resp = AsyncMock()
     resp.status = status
+    resp.headers = headers or {}
     resp.raise_for_status = MagicMock()
     resp.json = AsyncMock(return_value=data)
     resp.__aenter__ = AsyncMock(return_value=resp)
@@ -89,3 +90,40 @@ async def test_stop_entry(client, mock_session):
     assert result == stopped
     call_args = mock_session.request.call_args
     assert call_args[0][0] == "PATCH"
+
+
+@pytest.mark.asyncio
+async def test_rate_limit_raises_with_retry_after(client, mock_session):
+    mock_session.request = MagicMock(
+        return_value=_mock_response(None, status=429, headers={"Retry-After": "120"})
+    )
+
+    with pytest.raises(ClockifyRateLimitError) as exc_info:
+        await client.get_user()
+    assert exc_info.value.retry_after == 120
+
+
+@pytest.mark.asyncio
+async def test_rate_limit_without_retry_after(client, mock_session):
+    mock_session.request = MagicMock(return_value=_mock_response(None, status=429))
+
+    with pytest.raises(ClockifyRateLimitError) as exc_info:
+        await client.get_user()
+    assert exc_info.value.retry_after is None
+
+
+@pytest.mark.asyncio
+async def test_get_entries_since(client, mock_session):
+    from datetime import datetime, timezone
+
+    entries = [{"id": "e1"}]
+    mock_session.request = MagicMock(return_value=_mock_response(entries))
+
+    result = await client.get_entries_since(
+        "ws1", "user1", datetime(2026, 10, 12, tzinfo=timezone.utc)
+    )
+    assert result == entries
+    params = mock_session.request.call_args[1]["params"]
+    assert params["start"] == "2026-10-12T00:00:00Z"
+    assert params["hydrated"] == "true"
+

@@ -2,10 +2,17 @@ import aiohttp
 import voluptuous as vol
 
 from homeassistant import config_entries
+from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import ClockifyApiClient
-from .const import DOMAIN
+from .const import (
+    CONF_SCAN_INTERVAL,
+    DEFAULT_SCAN_INTERVAL,
+    DOMAIN,
+    MAX_SCAN_INTERVAL,
+    MIN_SCAN_INTERVAL,
+)
 
 
 class ClockifyConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -15,6 +22,11 @@ class ClockifyConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self._api_key: str = ""
         self._workspaces: list[dict] = []
         self._user_id: str = ""
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry):
+        return ClockifyOptionsFlow()
 
     async def async_step_user(self, user_input=None):
         errors = {}
@@ -69,5 +81,26 @@ class ClockifyConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             step_id="workspace",
             data_schema=vol.Schema(
                 {vol.Required("workspace_id"): vol.In(workspace_options)}
+            ),
+        )
+
+
+class ClockifyOptionsFlow(config_entries.OptionsFlow):
+    async def async_step_init(self, user_input=None):
+        if user_input is not None:
+            return self.async_create_entry(data=user_input)
+
+        current = self.config_entry.options.get(
+            CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL
+        )
+        return self.async_show_form(
+            step_id="init",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_SCAN_INTERVAL, default=current): vol.All(
+                        vol.Coerce(int),
+                        vol.Range(min=MIN_SCAN_INTERVAL, max=MAX_SCAN_INTERVAL),
+                    )
+                }
             ),
         )

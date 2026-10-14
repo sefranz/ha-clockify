@@ -67,7 +67,7 @@ class ClockifyProjectSelect(CoordinatorEntity, SelectEntity):
                 self.coordinator.selected_project_id = project_id
                 break
         self.async_write_ha_state()
-        await self.coordinator.async_request_refresh()
+        await self.coordinator.async_refresh_tasks()
 
 
 class ClockifyWorkProjectSelect(CoordinatorEntity, SelectEntity):

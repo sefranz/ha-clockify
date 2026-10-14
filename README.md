@@ -43,7 +43,7 @@ Navigate to your [Clockify Profile Settings](https://app.clockify.me/user/prefer
 
 ## Entities
 
-All data comes from one `DataUpdateCoordinator` that polls Clockify every 60 seconds and fetches the running entry, recent entries, today/yesterday/week entries, projects, tasks (for whichever project is currently selected), and clients in one pass. Several sensors also depend on the `select.*` entities below — picking a value there changes what a sensor reports, without needing a new poll for most of them.
+All data comes from one `DataUpdateCoordinator` that polls Clockify every 5 minutes by default. Each poll fetches all entries since the start of the week (or since yesterday, if that's earlier) in a single request, then works out the running entry, recent entries, and today/yesterday/week entries from it. Projects, clients and tasks (for whichever project is currently selected) are cached and refetched only occasionally. Several sensors also depend on the `select.*` entities below — picking a value there changes what a sensor reports, without needing a new poll for most of them.
 
 ### Selects (filters used by the sensors below)
 
@@ -148,7 +148,15 @@ automation:
 
 ## API Rate Limits
 
-The integration polls the Clockify API every 60 seconds. Clockify's free plan allows up to 50 requests per second, so this is well within limits. After calling a service (start/stop/resume), sensors refresh immediately without waiting for the next polling cycle.
+Clockify's paid plans allow 50 requests per second. **Newly created Free-plan workspaces are limited to 30 API requests per hour for the whole workspace** (see [Clockify's API limitations](https://clockify.me/help/getting-started/webhook-and-api-limitations)), so the integration is careful with requests:
+
+- A regular poll is **one request**, every 5 minutes by default (about 12 requests per hour). You can change the interval (60–3600 seconds) under Settings → Devices & Services → Clockify → Configure. On the Free plan, stay at 300 seconds or more.
+- Projects and clients are refetched every 6 hours. Tasks are fetched only when you pick a different project in `select.clockify_project`. Restart Home Assistant or reload the integration to pick up new projects or clients sooner.
+- One extra request goes back further for "recent entries" only when the current week has fewer than 10 entries, and its result is cached.
+- After a service call (start/stop/resume), sensors refresh right away, which costs the service request plus one poll.
+- After a `429 Too Many Requests`, the integration stops sending requests for the `Retry-After` period, or 15 minutes if Clockify doesn't send one. Sensors keep showing the last known values in the meantime.
+
+Scripts, other integrations or add-ons that call the Clockify API for the same workspace use up the same 30-request budget.
 
 ## Development & Testing
 

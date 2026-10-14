@@ -22,5 +22,16 @@
     "abort": {
       "already_configured": "This workspace is already configured."
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Clockify options",
+        "description": "Clockify Free workspaces allow only 30 API requests per hour. Each poll uses one request, plus occasional extra requests for projects, clients and tasks. Stay at 300 seconds or more on the Free plan.",
+        "data": {
+          "scan_interval": "Polling interval (seconds)"
+        }
+      }
+    }
   }
 }
