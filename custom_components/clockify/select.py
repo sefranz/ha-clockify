@@ -3,6 +3,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
@@ -33,113 +34,134 @@ async def async_setup_entry(
     ])
 
 
-class ClockifyProjectSelect(CoordinatorEntity, SelectEntity):
+SELECTED_ID_ATTR = "selected_id"
+
+
+class ClockifyStickySelect(CoordinatorEntity, SelectEntity, RestoreEntity):
+    """Picks one item (project, client or task) by name and keeps its id.
+
+    The id is written to the coordinator attribute named by ``_coordinator_attr``,
+    where sensors and service handlers read it. It is also exposed as the
+    ``selected_id`` state attribute so Home Assistant restores the pick after a
+    restart or a reload of the integration instead of starting empty.
+    """
+
+    _data_key: str
+    _coordinator_attr: str
+    _unique_suffix: str
+
     def __init__(
         self, coordinator: ClockifyDataUpdateCoordinator, entry: ConfigEntry
     ) -> None:
         super().__init__(coordinator)
-        self._attr_unique_id = f"{entry.entry_id}_project_select"
+        self._attr_unique_id = f"{entry.entry_id}_{self._unique_suffix}"
         self._attr_has_entity_name = True
-        self._attr_name = "Project"
-        self._attr_icon = "mdi:folder-outline"
         self._attr_device_info = _device_info(entry)
-        self._selected_project_id: str | None = None
+        self._selected_id: str | None = None
+
+    @property
+    def _items(self) -> dict[str, str]:
+        if not self.coordinator.data:
+            return {}
+        return self.coordinator.data.get(self._data_key, {})
 
     @property
     def options(self) -> list[str]:
-        if not self.coordinator.data:
-            return []
-        projects = self.coordinator.data.get("projects", {})
-        return list(projects.values())
+        return list(self._items.values())
 
     @property
     def current_option(self) -> str | None:
-        if not self._selected_project_id or not self.coordinator.data:
+        if not self._selected_id:
             return None
-        projects = self.coordinator.data.get("projects", {})
-        return projects.get(self._selected_project_id)
+        return self._items.get(self._selected_id)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, str | None]:
+        return {SELECTED_ID_ATTR: self._selected_id}
+
+    def _set_selected(self, item_id: str | None) -> None:
+        self._selected_id = item_id
+        setattr(self.coordinator, self._coordinator_attr, item_id)
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        last = await self.async_get_last_state()
+        if last is None:
+            return
+        item_id = last.attributes.get(SELECTED_ID_ATTR)
+        if not item_id:
+            # States saved before the id was exposed: fall back to the name.
+            item_id = next(
+                (i for i, name in self._items.items() if name == last.state), None
+            )
+        if item_id:
+            self._set_selected(item_id)
+            await self._async_after_select()
 
     async def async_select_option(self, option: str) -> None:
-        projects = self.coordinator.data.get("projects", {})
-        for project_id, name in projects.items():
+        for item_id, name in self._items.items():
             if name == option:
-                self._selected_project_id = project_id
-                self.coordinator.selected_project_id = project_id
+                self._set_selected(item_id)
                 break
         self.async_write_ha_state()
+        await self._async_after_select()
+
+    async def _async_after_select(self) -> None:
+        """Hook for selects whose choice needs follow-up work."""
+
+
+class ClockifyProjectSelect(ClockifyStickySelect):
+    _attr_name = "Project"
+    _attr_icon = "mdi:folder-outline"
+    _data_key = "projects"
+    _coordinator_attr = "selected_project_id"
+    _unique_suffix = "project_select"
+
+    async def _async_after_select(self) -> None:
+        # The task list depends on the project.
         await self.coordinator.async_refresh_tasks()
 
 
-class ClockifyWorkProjectSelect(CoordinatorEntity, SelectEntity):
-    def __init__(
-        self, coordinator: ClockifyDataUpdateCoordinator, entry: ConfigEntry
-    ) -> None:
-        super().__init__(coordinator)
-        self._attr_unique_id = f"{entry.entry_id}_work_project_select"
-        self._attr_has_entity_name = True
-        self._attr_name = "Work Project"
-        self._attr_icon = "mdi:briefcase-outline"
-        self._attr_device_info = _device_info(entry)
-        self._selected_project_id: str | None = None
-
-    @property
-    def options(self) -> list[str]:
-        if not self.coordinator.data:
-            return []
-        projects = self.coordinator.data.get("projects", {})
-        return list(projects.values())
-
-    @property
-    def current_option(self) -> str | None:
-        if not self._selected_project_id or not self.coordinator.data:
-            return None
-        projects = self.coordinator.data.get("projects", {})
-        return projects.get(self._selected_project_id)
-
-    async def async_select_option(self, option: str) -> None:
-        projects = self.coordinator.data.get("projects", {})
-        for project_id, name in projects.items():
-            if name == option:
-                self._selected_project_id = project_id
-                self.coordinator.work_project_id = project_id
-                break
-        self.async_write_ha_state()
+class ClockifyWorkProjectSelect(ClockifyStickySelect):
+    _attr_name = "Work Project"
+    _attr_icon = "mdi:briefcase-outline"
+    _data_key = "projects"
+    _coordinator_attr = "work_project_id"
+    _unique_suffix = "work_project_select"
 
 
-class ClockifyPersonalProjectSelect(CoordinatorEntity, SelectEntity):
-    def __init__(
-        self, coordinator: ClockifyDataUpdateCoordinator, entry: ConfigEntry
-    ) -> None:
-        super().__init__(coordinator)
-        self._attr_unique_id = f"{entry.entry_id}_personal_project_select"
-        self._attr_has_entity_name = True
-        self._attr_name = "Personal Project"
-        self._attr_icon = "mdi:account-outline"
-        self._attr_device_info = _device_info(entry)
-        self._selected_project_id: str | None = None
+class ClockifyPersonalProjectSelect(ClockifyStickySelect):
+    _attr_name = "Personal Project"
+    _attr_icon = "mdi:account-outline"
+    _data_key = "projects"
+    _coordinator_attr = "personal_project_id"
+    _unique_suffix = "personal_project_select"
 
-    @property
-    def options(self) -> list[str]:
-        if not self.coordinator.data:
-            return []
-        projects = self.coordinator.data.get("projects", {})
-        return list(projects.values())
 
-    @property
-    def current_option(self) -> str | None:
-        if not self._selected_project_id or not self.coordinator.data:
-            return None
-        projects = self.coordinator.data.get("projects", {})
-        return projects.get(self._selected_project_id)
+class ClockifyTaskSelect(ClockifyStickySelect):
+    """Lets the user pick a task from the project selected in the Project select entity."""
 
-    async def async_select_option(self, option: str) -> None:
-        projects = self.coordinator.data.get("projects", {})
-        for project_id, name in projects.items():
-            if name == option:
-                self._selected_project_id = project_id
-                self.coordinator.personal_project_id = project_id
-                break
-        self.async_write_ha_state()
+    _attr_name = "Task"
+    _attr_icon = "mdi:checkbox-marked-outline"
+    _data_key = "tasks"
+    _coordinator_attr = "selected_task_id"
+    _unique_suffix = "task_select"
+
+
+class ClockifyWorkClientSelect(ClockifyStickySelect):
+    _attr_name = "Work Client"
+    _attr_icon = "mdi:domain"
+    _data_key = "clients"
+    _coordinator_attr = "work_client_id"
+    _unique_suffix = "work_client_select"
+
+
+class ClockifyPersonalClientSelect(ClockifyStickySelect):
+    _attr_name = "Personal Client"
+    _attr_icon = "mdi:domain"
+    _data_key = "clients"
+    _coordinator_attr = "personal_client_id"
+    _unique_suffix = "personal_client_select"
 
 
 class ClockifyRecentEntrySelect(CoordinatorEntity, SelectEntity):
@@ -188,115 +210,5 @@ class ClockifyRecentEntrySelect(CoordinatorEntity, SelectEntity):
             if self._entry_label(entry, i) == option:
                 self._selected_index = i
                 self.coordinator.selected_recent_index = i
-                break
-        self.async_write_ha_state()
-
-
-class ClockifyTaskSelect(CoordinatorEntity, SelectEntity):
-    """Lets the user pick a task from the project selected in the Project select entity."""
-
-    def __init__(
-        self, coordinator: ClockifyDataUpdateCoordinator, entry: ConfigEntry
-    ) -> None:
-        super().__init__(coordinator)
-        self._attr_unique_id = f"{entry.entry_id}_task_select"
-        self._attr_has_entity_name = True
-        self._attr_name = "Task"
-        self._attr_icon = "mdi:checkbox-marked-outline"
-        self._attr_device_info = _device_info(entry)
-        self._selected_task_id: str | None = None
-
-    @property
-    def options(self) -> list[str]:
-        if not self.coordinator.data:
-            return []
-        tasks = self.coordinator.data.get("tasks", {})
-        return list(tasks.values())
-
-    @property
-    def current_option(self) -> str | None:
-        if not self._selected_task_id or not self.coordinator.data:
-            return None
-        tasks = self.coordinator.data.get("tasks", {})
-        return tasks.get(self._selected_task_id)
-
-    async def async_select_option(self, option: str) -> None:
-        tasks = self.coordinator.data.get("tasks", {})
-        for task_id, name in tasks.items():
-            if name == option:
-                self._selected_task_id = task_id
-                self.coordinator.selected_task_id = task_id
-                break
-        self.async_write_ha_state()
-
-
-class ClockifyWorkClientSelect(CoordinatorEntity, SelectEntity):
-    def __init__(
-        self, coordinator: ClockifyDataUpdateCoordinator, entry: ConfigEntry
-    ) -> None:
-        super().__init__(coordinator)
-        self._attr_unique_id = f"{entry.entry_id}_work_client_select"
-        self._attr_has_entity_name = True
-        self._attr_name = "Work Client"
-        self._attr_icon = "mdi:domain"
-        self._attr_device_info = _device_info(entry)
-        self._selected_client_id: str | None = None
-
-    @property
-    def options(self) -> list[str]:
-        if not self.coordinator.data:
-            return []
-        clients = self.coordinator.data.get("clients", {})
-        return list(clients.values())
-
-    @property
-    def current_option(self) -> str | None:
-        if not self._selected_client_id or not self.coordinator.data:
-            return None
-        clients = self.coordinator.data.get("clients", {})
-        return clients.get(self._selected_client_id)
-
-    async def async_select_option(self, option: str) -> None:
-        clients = self.coordinator.data.get("clients", {})
-        for client_id, name in clients.items():
-            if name == option:
-                self._selected_client_id = client_id
-                self.coordinator.work_client_id = client_id
-                break
-        self.async_write_ha_state()
-
-
-class ClockifyPersonalClientSelect(CoordinatorEntity, SelectEntity):
-    def __init__(
-        self, coordinator: ClockifyDataUpdateCoordinator, entry: ConfigEntry
-    ) -> None:
-        super().__init__(coordinator)
-        self._attr_unique_id = f"{entry.entry_id}_personal_client_select"
-        self._attr_has_entity_name = True
-        self._attr_name = "Personal Client"
-        self._attr_icon = "mdi:domain"
-        self._attr_device_info = _device_info(entry)
-        self._selected_client_id: str | None = None
-
-    @property
-    def options(self) -> list[str]:
-        if not self.coordinator.data:
-            return []
-        clients = self.coordinator.data.get("clients", {})
-        return list(clients.values())
-
-    @property
-    def current_option(self) -> str | None:
-        if not self._selected_client_id or not self.coordinator.data:
-            return None
-        clients = self.coordinator.data.get("clients", {})
-        return clients.get(self._selected_client_id)
-
-    async def async_select_option(self, option: str) -> None:
-        clients = self.coordinator.data.get("clients", {})
-        for client_id, name in clients.items():
-            if name == option:
-                self._selected_client_id = client_id
-                self.coordinator.personal_client_id = client_id
                 break
         self.async_write_ha_state()
